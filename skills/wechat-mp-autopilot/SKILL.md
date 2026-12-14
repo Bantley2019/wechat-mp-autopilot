@@ -9,9 +9,11 @@ description: 微信公众号（服务号/订阅号）端到端日常运营流水
 
 ## 前置依赖与新电脑首次引导
 
+> 注：下文 `<SKILL_DIR>` 指当前 `SKILL.md` 所在的技能目录（如 `~/.codex/skills/wechat-mp-autopilot`、`~/.agents/skills/wechat-mp-autopilot`、`~/.claude/skills/wechat-mp-autopilot` 或工作区 `skills/wechat-mp-autopilot`）。
+
 1. 在目标工作区运行环境自检与目录初始化：
    ```bash
-   python3 ~/.codex/skills/wechat-mp-autopilot/scripts/bootstrap_env.py --workspace <WORKSPACE_DIR>
+   python3 <SKILL_DIR>/scripts/bootstrap_env.py --workspace <WORKSPACE_DIR>
    ```
    - 自动创建 `content/posts/`、`docs/assets/` 及账号配置文件 `mp-config.json`（含 `account_name`、`author`、`daily_count`、`tietu_slots`、`boost_time`）。
    - 若提示缺少 `Pillow` 或 `bsk`（`browser-skill` CLI 与 Chrome 扩展），先完成安装并确认 `bsk browsers --json` 返回已连接的 Chrome 实例。
@@ -21,7 +23,7 @@ description: 微信公众号（服务号/订阅号）端到端日常运营流水
 ### 第 1 步：登录态检测与昨日数据复盘
 1. 运行数据抓取脚本：
    ```bash
-   python3 ~/.codex/skills/wechat-mp-autopilot/scripts/mp_analytics.py --workspace <WORKSPACE_DIR> --out-json /tmp/mp_analytics_latest.json
+   python3 <SKILL_DIR>/scripts/mp_analytics.py --workspace <WORKSPACE_DIR> --out-json /tmp/mp_analytics_latest.json
    ```
    - 若返回退出码 `2`（未登录或登录超时），脚本已自动导出登录二维码至 `docs/assets/qr-mp-login.png` 并保持会话开启，直接在回复中用 Markdown 图片语法展示该绝对路径二维码请用户扫码，扫完重跑即可。
 2. 基于 `/tmp/mp_analytics_latest.json` 生成当日复盘文档（存入 `docs/`），重点汇报：昨日独立阅读人数与公域推荐占比、总粉丝与净增来源、流量主广告结算收入、单篇表现及助推券点击率/自然撬动比、专业读者留言拟回复建议（需先经用户确认再发）。
@@ -33,7 +35,7 @@ description: 微信公众号（服务号/订阅号）端到端日常运营流水
 3. **三图大卡实拍审图**：每篇准备 `1` 张独立横版封面 `cover_v3.jpg`（`2.35:1`）+ 正文 `3` 张互不重复的无水印实拍横图（`16:10`），确保段落实体与下方配图 100% 咬合且无旧型号穿帮。
 4. **质检、渲染与总览图目视审查**：
    ```bash
-   python3 ~/.codex/skills/wechat-mp-autopilot/scripts/lint_and_render.py \
+   python3 <SKILL_DIR>/scripts/lint_and_render.py \
      <WORKSPACE_DIR>/content/posts/202X-XX-XX-issue-* \
      --sheet-out <WORKSPACE_DIR>/docs/assets/visual-contact-sheet.jpg
    ```
@@ -42,7 +44,7 @@ description: 微信公众号（服务号/订阅号）端到端日常运营流水
 ### 第 3 步：自动上传草稿箱与发布前确认
 1. 将通过质检的稿件批量上传至公众号素材库并创建原创长文草稿：
    ```bash
-   python3 ~/.codex/skills/wechat-mp-autopilot/scripts/mp_upload_drafts.py \
+   python3 <SKILL_DIR>/scripts/mp_upload_drafts.py \
      --workspace <WORKSPACE_DIR> \
      --screenshot-out <WORKSPACE_DIR>/docs/assets/drafts-today.png \
      <WORKSPACE_DIR>/content/posts/202X-XX-XX-issue-*
@@ -53,19 +55,19 @@ description: 微信公众号（服务号/订阅号）端到端日常运营流水
 详细后台 DOM 细节参见 [`references/mp-dom-and-boost-playbook.md`](references/mp-dom-and-boost-playbook.md)。
 1. **弹出长文发表二维码**（默认关闭群发通知直接进入公域推荐池）：
    ```bash
-   python3 ~/.codex/skills/wechat-mp-autopilot/scripts/mp_publish.py pop-longform \
+   python3 <SKILL_DIR>/scripts/mp_publish.py pop-longform \
      --workspace <WORKSPACE_DIR> \
      <WORKSPACE_DIR>/content/posts/202X-XX-XX-issue-*
    ```
    展示生成的长文二维码供用户扫码。
 2. **用户回复「已扫」后，自动核验长文并弹出错峰贴图二维码**（强制双 `<br><br>` 分段留白 + 4 个 `#话题` 蓝字 + 底部挂载对应长文「内容链接」）：
    ```bash
-   python3 ~/.codex/skills/wechat-mp-autopilot/scripts/mp_publish.py stage-tietu --workspace <WORKSPACE_DIR>
+   python3 <SKILL_DIR>/scripts/mp_publish.py stage-tietu --workspace <WORKSPACE_DIR>
    ```
    若用户反馈二维码过期，运行 `mp_publish.py refresh-tietu --workspace <WORKSPACE_DIR>` 秒级刷新。
 3. **贴图扫完后截图验收并关闭后台浏览器会话**：
    ```bash
-   python3 ~/.codex/skills/wechat-mp-autopilot/scripts/mp_publish.py verify-home \
+   python3 <SKILL_DIR>/scripts/mp_publish.py verify-home \
      --workspace <WORKSPACE_DIR> \
      --screenshot-out <WORKSPACE_DIR>/docs/assets/published-today.png
    ```
@@ -75,7 +77,7 @@ description: 微信公众号（服务号/订阅号）端到端日常运营流水
 - 立即执行或注册当日晚高峰（如 `17:30`）系统定时任务：
   ```bash
   # 先做干跑预览入选名单
-  python3 ~/.codex/skills/wechat-mp-autopilot/scripts/mp_auto_boost.py --workspace <WORKSPACE_DIR> --count 3 --dry-run
+  python3 <SKILL_DIR>/scripts/mp_auto_boost.py --workspace <WORKSPACE_DIR> --count 3 --dry-run
   # 注册今日 17:30 自动分析并助推任务
-  python3 ~/.codex/skills/wechat-mp-autopilot/scripts/mp_auto_boost.py --workspace <WORKSPACE_DIR> --count 3 --schedule 17:30
+  python3 <SKILL_DIR>/scripts/mp_auto_boost.py --workspace <WORKSPACE_DIR> --count 3 --schedule 17:30
   ```
