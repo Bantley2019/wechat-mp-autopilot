@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+"""Lint post folders against editorial & 6.0 visual rules, render wechat.html, and build contact sheet."""
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+from PIL import Image, ImageDraw, ImageFont
+
+BANNED_AI = [
+    "说白了", "意味着什么", "这意味着", "本质上", "换句话说", "不可否认",
+    "值得注意的是", "不难发现", "综上所述", "总的来说", "——", "“", "”", "：",
+    "PART 0", "扣1", "扣2", "阅读原文", "点个赞", "点在看", "潮水退去",
+]
+BANNED_FORMULA = [
+    "第一，", "第二，", "第三，", "第一条", "第二条", "第三条",
+    "第一个", "第二个", "三条建议", "三句", "三条硬逻辑",
+    "有什么关系", "有什么实际启发", "给咱们普通",
+]
+BANNED_TIETU_TITLE = ["比特币", "加密货币", "裁员", "差评", "退款", "目标价", "买入评级"]
+
+
+def process_folder(folder: Path):
+    md_path = folder / "article.md"
+    tm_path = folder / "tietu_meta.json"
+    assert md_path.exists(), f"Missing {md_path}"
+    assert tm_path.exists(), f"Missing {tm_path}"
+
+    md = md_path.read_text("utf-8")
+    body = re.sub(r"^---[\s\S]*?---\s*", "", md).strip()
+    m_title = re.search(r'^title:\s*"(.+?)"', md, re.M)
+    m_sum = re.search(r'^summary:\s*"(.+?)"', md, re.M)
+    assert m_title and m_sum, f"{folder.name}: frontmatter must contain title and summary"
+    title, summary = m_title.group(1), m_sum.group(1)
+
+    assert len(title) <= 64, f"{folder.name}: title > 64 chars ({len(title)})"
+    assert len(summary) <= 120, f"{folder.name}: summary > 120 chars ({len(summary)})"
+
+    hits_ai = [w for w in BANNED_AI if w in body]
+    hits_fm = [w for w in BANNED_FORMULA if w in body]
+    assert not hits_ai, f"{folder.name}: BANNED_AI hit {hits_ai}"
+    assert not hits_fm, f"{folder.name}: BANNED_FORMULA hit {hits_fm}"
+
+    blocks = [b.strip() for b in body.split("\n\n") if b.strip()]
+    imgs = [re.match(r"^!\[\]\((.+?)\)$", b).group(1) for b in blocks if re.match(r"^!\[\]\((.+?)\)$", b)]
+    assert len(imgs) >= 3, f"{folder.name}: expected >= 3 body images, got {imgs}"
+    assert "cover_v3.jpg" not in imgs, f"{folder.name}: cover_v3.jpg must be distinct from body images"
+    assert len(set(imgs)) == len(imgs), f"{folder.name}: duplicate body image filenames {imgs}"
+
+    for fn in ["cover_v3.jpg"] + imgs:
+        p = folder / fn
+        assert p.exists(), f"{folder.name}: missing image file {fn}"
+        with Image.open(p) as im:
+            w, h = im.size
+            assert w > h, f"{folder.name}/{fn}: must be horizontal landscape, got {(w, h)}"
+
+    # Render wechat.html & preview.html
+    html_parts = [
+        "<section style=\"max-width:677px;margin:0 auto;padding:6px 2px;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;word-wrap:break-word;\">"
+    ]
+    for b in blocks:
+        m_im = re.match(r"^!\[\]\((.+?)\)$", b)
+        if m_im:
+            html_parts.append(
+                f'<section style="margin:28px 0;text-align:center;"><img src="{m_im.group(1)}" style="max-width:100%;height:auto;border-radius:6px;border:1px solid #EFEFEF;display:block;margin:0 auto;" /></section>'
+            )
+        else:
+            html_parts.append(
+                f'<p style="margin:0 0 22px 0;font-size:16px;line-height:1.85;color:#222222;letter-spacing:0.4px;text-align:left;">{b}</p>'
+            )
+    html_parts.append("</section>")
+    wx_html = "\n".join(html_parts)
+    (folder / "wechat.html").write_text(wx_html, "utf-8")
+    (folder / "preview.html").write_text(
+        f"<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>{title}</title></head>"
+        f"<body style='background:#f5f5f5;margin:0;padding:20px;'><div style='max-width:677px;margin:0 auto;background:#fff;padding:24px;border-radius:8px;'>"
+        f"<h1 style='font-size:22px;line-height:1.4;'>{title}</h1>{wx_html}</div></body></html>",
+        "utf-8",
+    )
+
+    # Validate tietu_meta.json
+    tm = json.loads(tm_path.read_text("utf-8"))
+    tt_title = tm.get("title", "")
+    tt_body = tm.get("body", "")
+    assert 1 <= len(tt_title) <= 20, f"{folder.name}: tietu title must be <= 20 chars, got {len(tt_title)} ({tt_title})"
+    bad_tt = [w for w in BANNED_TIETU_TITLE if w in tt_title]
+    assert not bad_tt, f"{folder.name}: tietu title contains filter word {bad_tt}"
+    assert "图1" not in tt_body and "图2" not in tt_body, f"{folder.name}: tietu body must not contain (图1/图2)"
+    paras = [x.strip() for x in tt_body.split("\n\n") if x.strip()]
+    assert len(paras) >= 3, f"{folder.name}: tietu body must have >= 3 paragraphs separated by blank lines"
+    for fn in tm.get("images", []):
+        assert (folder / fn).exists(), f"{folder.name}: missing tietu image {fn}"
+
+    return ["cover_v3.jpg"] + imgs[:3], len(body)
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Lint posts, render wechat.html, and build contact sheet")
+    ap.add_argument("folders", nargs="+", help="Post folder paths")
+    ap.add_argument("--sheet-out", default=None, help="Optional output path for visual contact sheet JPG")
+    args = ap.parse_args()
+
+    rows_spec = []
+    for f_str in args.folders:
+        folder = Path(f_str).resolve()
+        fnames, body_len = process_folder(folder)
+        rows_spec.append((folder.name, folder, fnames))
+        print(f"[PASS] {folder.name}: len={body_len}, imgs={fnames}")
+
+    if args.sheet_out and rows_spec:
+        font = None
+        for fp in ["/System/Library/Fonts/PingFang.ttc", "/System/Library/Fonts/STHeiti Light.ttc"]:
+            if Path(fp).exists():
+                font = ImageFont.truetype(fp, 17)
+                break
+        cw, ch = 560, 360
+        sheet = Image.new("RGB", (cw * 4, (ch + 44) * len(rows_spec)), (255, 255, 255))
+        draw = ImageDraw.Draw(sheet)
+        for r_idx, (label, folder, fnames) in enumerate(rows_spec):
+            for c_idx, fn in enumerate(fnames[:4]):
+                im = Image.open(folder / fn).convert("RGB")
+                im.thumbnail((cw - 24, ch - 16), Image.LANCZOS)
+                x0 = c_idx * cw + 12
+                y0 = r_idx * (ch + 44) + 36
+                sheet.paste(im, (x0, y0))
+                draw.text((x0, r_idx * (ch + 44) + 8), f"{label[-9:]}: {fn}", fill=(20, 20, 20), font=font)
+        out_p = Path(args.sheet_out).resolve()
+        out_p.parent.mkdir(parents=True, exist_ok=True)
+        sheet.save(out_p, "JPEG", quality=91)
+        print(f"[SHEET] {out_p}")
+
+
+if __name__ == "__main__":
+    main()

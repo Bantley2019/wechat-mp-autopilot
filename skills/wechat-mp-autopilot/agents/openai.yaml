@@ -1,0 +1,4 @@
+interface:
+  display_name: "WeChat MP Autopilot"
+  short_description: "微信公众号全自动复盘、采编写作、实拍配图、定时发表与助推流水线"
+  default_prompt: "使用 -mp-autopilot 复盘昨天公众号数据并完成今天的推文与配图草稿。"
