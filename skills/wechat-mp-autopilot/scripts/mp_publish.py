@@ -230,9 +230,11 @@ def cmd_stage_tietu(args):
         time.sleep(0.7)
 
     tid_pub, _ = bh.open_tab(f"https://mp.weixin.qq.com/cgi-bin/appmsgpublish?sub=list&begin=0&count=15&token={token}&lang=zh_CN", 2.6)
-    pub_titles = bh.eval_sync("""Array.from(document.querySelectorAll('a[href*="mp.weixin.qq.com/s"]')).map(a => a.innerText.replace(/\\s+/g,' ').trim()).filter(Boolean).slice(0, 12)""")
+    pub_links = bh.eval_sync("""Array.from(document.querySelectorAll('a[href*="mp.weixin.qq.com/s"]')).map(a => ({title: a.innerText.replace(/\\s+/g,' ').trim(), href: a.href})).filter(x => x.title && x.href).slice(0, 14)""")
     for d in st_data["drafts"]:
-        assert any(d["title"][:12] in t for t in (pub_titles or [])), f"Longform not yet published: {d['title']}"
+        hit_pub = next((x for x in (pub_links or []) if d["title"][:12] in x["title"]), None)
+        assert hit_pub, f"Longform not yet published: {d['title']}"
+        d["pub_url"] = hit_pub["href"]
 
     for tid in st_data.get("long_tabs", []) + [tid_pub]:
         bh.run(["tab", "close", tid, "--session", bh.sid])
@@ -292,10 +294,22 @@ def cmd_stage_tietu(args):
         wording = bh.eval_sync(f"""(async () => {{
           const dlg = Array.from(document.querySelectorAll('.weui-desktop-dialog__wrp')).find(d => d.offsetWidth > 0 && d.innerText.includes('编辑超链接'));
           const lbl = Array.from(dlg?.querySelectorAll('label') || []).find(l => (l.innerText || '').includes({json.dumps(d['title'][:12])}));
-          (lbl?.querySelector('input') || lbl)?.click();
-          await new Promise(r => setTimeout(r, 400));
+          if (lbl) {{
+            (lbl.querySelector('input') || lbl).click();
+          }} else {{
+            dlg?.querySelector('input[value="url"]')?.click();
+            await new Promise(r => setTimeout(r, 400));
+            const inp = dlg?.querySelector('input[placeholder*="链接"], input[type="text"]');
+            if (inp) {{
+              const s = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+              s.call(inp, {json.dumps(d['pub_url'])});
+              inp.dispatchEvent(new Event('input', {{bubbles: true}}));
+              inp.dispatchEvent(new Event('change', {{bubbles: true}}));
+            }}
+          }}
+          await new Promise(r => setTimeout(r, 500));
           Array.from(dlg?.querySelectorAll('button') || []).find(b => ['完成', '确定'].includes(b.innerText.trim()) && b.offsetWidth > 0)?.click();
-          await new Promise(r => setTimeout(r, 600));
+          await new Promise(r => setTimeout(r, 800));
           Array.from(document.querySelectorAll('button')).find(b => b.innerText.trim() === '保存为草稿' && b.offsetWidth > 0)?.click();
           await new Promise(r => setTimeout(r, 2000));
           return document.querySelector('#js_btm-card-link_wording')?.innerText?.trim() || '';
