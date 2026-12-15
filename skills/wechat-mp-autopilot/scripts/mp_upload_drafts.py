@@ -89,15 +89,15 @@ def main():
             md = (folder / "article.md").read_text("utf-8")
             body = re.sub(r"^---[\s\S]*?---\s*", "", md).strip()
             imgs = [re.match(r"^!\[\]\((.+?)\)$", b.strip()).group(1) for b in body.split("\n\n") if re.match(r"^!\[\]\((.+?)\)$", b.strip())]
-            tag = hashlib.md5(folder.name.encode("utf-8")).hexdigest()[:6]
-            cov_key = f"mp_{tag}_cov.jpg"
+            tag = hashlib.md5(folder.name.encode("utf-8")).hexdigest()[:4]
+            cov_key = f"c{idx}_{tag}.jpg"
             upload_files.append((cov_key, folder / "cover_v3.jpg"))
             fmap = {}
             for j, im_fn in enumerate(imgs, 1):
-                fk = f"mp_{tag}_f{j}.jpg"
+                fk = f"f{idx}{j}_{tag}.jpg"
                 upload_files.append((fk, folder / im_fn))
                 fmap[im_fn] = fk
-            post_specs.append((folder, cov_key.split(".")[0], fmap, len(imgs)))
+            post_specs.append((folder, f"c{idx}_{tag}", fmap, len(imgs)))
 
         all_keys = [k for k, _ in upload_files]
         tid_m, st_m = open_tab(f"https://mp.weixin.qq.com/cgi-bin/filepage?type=2&begin=0&count=35&token={token}&lang=zh_CN", 2.8)
@@ -128,7 +128,7 @@ def main():
               const m = st.match(/url\\(["']?(https?:\\/\\/[^"')]+)["']?\\)/);
               const u = m ? m[1].replace(/&amp;/g, '&') : im;
               return { name, url: u };
-            }).filter(x => x.name.includes('mp_') && x.url)""")
+            }).filter(x => /_[0-9a-f]{4}/.test(x.name) && x.url)""")
             for it in (raw_items or []):
                 for k in all_keys:
                     if k.split(".")[0] in it["name"] and k not in cdn:
