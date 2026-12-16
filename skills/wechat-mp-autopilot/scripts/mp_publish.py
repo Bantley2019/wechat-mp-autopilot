@@ -356,6 +356,11 @@ def cmd_stage_tietu(args):
         assert "内容链接：" in wording, f"Content link failed on {d['name']}: {wording}"
         bh.run(["tab", "close", tid_t, "--session", bh.sid])
 
+    if getattr(args, "draft_only", False):
+        print("[TIETU_DRAFTS_SAVED] All tietu drafts with content links saved to Draft Box for mobile 5G publishing.")
+        bh.run(["close", "--session", bh.sid])
+        return
+
     tid_tl, _ = bh.open_tab(f"https://mp.weixin.qq.com/cgi-bin/appmsg?begin=0&count=15&isFromOldMsg=&type=77&action=list&item_show_type=8&token={token}&lang=zh_CN", 2.6)
     tietu_items = bh.eval_sync("""(window.wx?.cgiData?.item || window.cgiData?.item || []).map(x => ({
       app_id: String(x.app_id),
@@ -443,6 +448,7 @@ def main():
 
     p2 = sub.add_parser("stage-tietu")
     p2.add_argument("--workspace", default=".")
+    p2.add_argument("--draft-only", action="store_true", help="Save tietu with attached content links to Draft Box without popping web QR")
     p2.add_argument("folders", nargs="*")
     p2.set_defaults(func=cmd_stage_tietu)
 
