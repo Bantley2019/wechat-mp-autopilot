@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Lint post folders against editorial & 6.0 visual rules, render wechat.html, and build contact sheet."""
+"""Lint post folders against 7.0 editorial & dual-species visual rules, render wechat.html, and build contact sheet."""
 import argparse
 import json
 import re
-import sys
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
@@ -17,10 +16,11 @@ BANNED_FORMULA = [
     "第一个", "第二个", "三条建议", "三句", "三条硬逻辑",
     "有什么关系", "有什么实际启发", "给咱们普通",
 ]
+BANNED_TITLE_EPHEMERAL = ["今早", "昨晚", "刚刚", "今日凌晨", "今天刚"]
 BANNED_TIETU_TITLE = ["比特币", "加密货币", "裁员", "差评", "退款", "目标价", "买入评级"]
 
 
-def process_folder(folder: Path):
+def process_folder(folder: Path, legacy: bool = False):
     md_path = folder / "article.md"
     tm_path = folder / "tietu_meta.json"
     assert md_path.exists(), f"Missing {md_path}"
@@ -33,7 +33,13 @@ def process_folder(folder: Path):
     assert m_title and m_sum, f"{folder.name}: frontmatter must contain title and summary"
     title, summary = m_title.group(1), m_sum.group(1)
 
-    assert len(title) <= 64, f"{folder.name}: title > 64 chars ({len(title)})"
+    max_title = 64 if legacy else 25
+    assert 12 <= len(title) <= max_title, (
+        f"{folder.name}: longform title must be 12..{max_title} chars to avoid mobile '...' truncation, got {len(title)} ({title})"
+    )
+    if not legacy:
+        bad_ephem = [w for w in BANNED_TITLE_EPHEMERAL if w in title]
+        assert not bad_ephem, f"{folder.name}: title contains 1-day ephemeral timestamp {bad_ephem} ({title})"
     assert len(summary) <= 120, f"{folder.name}: summary > 120 chars ({len(summary)})"
 
     hits_ai = [w for w in BANNED_AI if w in body]
@@ -47,12 +53,13 @@ def process_folder(folder: Path):
     assert "cover_v3.jpg" not in imgs, f"{folder.name}: cover_v3.jpg must be distinct from body images"
     assert len(set(imgs)) == len(imgs), f"{folder.name}: duplicate body image filenames {imgs}"
 
-    for fn in ["cover_v3.jpg"] + imgs:
+    longform_imgs = ["cover_v3.jpg"] + imgs
+    for fn in longform_imgs:
         p = folder / fn
-        assert p.exists(), f"{folder.name}: missing image file {fn}"
+        assert p.exists(), f"{folder.name}: missing longform image file {fn}"
         with Image.open(p) as im:
             w, h = im.size
-            assert w > h, f"{folder.name}/{fn}: must be horizontal landscape, got {(w, h)}"
+            assert w > h, f"{folder.name}/{fn}: longform image must be horizontal landscape, got {(w, h)}"
 
     # Render wechat.html & preview.html
     html_parts = [
@@ -78,7 +85,7 @@ def process_folder(folder: Path):
         "utf-8",
     )
 
-    # Validate tietu_meta.json
+    # Validate tietu_meta.json (7.0 Dual-Species Independent 3:4 Portrait Rules)
     tm = json.loads(tm_path.read_text("utf-8"))
     tt_title = tm.get("title", "")
     tt_body = tm.get("body", "")
@@ -87,32 +94,49 @@ def process_folder(folder: Path):
     assert not bad_tt, f"{folder.name}: tietu title contains filter word {bad_tt}"
     assert "图1" not in tt_body and "图2" not in tt_body, f"{folder.name}: tietu body must not contain (图1/图2)"
     paras = [x.strip() for x in tt_body.split("\n\n") if x.strip()]
-    assert len(paras) >= 3, f"{folder.name}: tietu body must have >= 3 paragraphs separated by blank lines"
-    for fn in tm.get("images", []):
-        assert (folder / fn).exists(), f"{folder.name}: missing tietu image {fn}"
+    assert len(paras) >= 2, f"{folder.name}: tietu body must have >= 2 short paragraphs separated by blank lines"
 
-    return ["cover_v3.jpg"] + imgs[:3], len(body)
+    tt_imgs = tm.get("images", [])
+    assert len(tt_imgs) >= 3, f"{folder.name}: tietu must have >= 3 images, got {tt_imgs}"
+    for fn in tt_imgs:
+        tp = folder / fn
+        assert tp.exists(), f"{folder.name}: missing tietu image {fn}"
+        if not legacy:
+            assert fn not in longform_imgs, (
+                f"{folder.name}: tietu image {fn} must be independent from longform images {longform_imgs}"
+            )
+            with Image.open(tp) as tim:
+                tw, th = tim.size
+                assert th > tw, f"{folder.name}/{fn}: tietu image must be vertical 3:4 portrait (h > w), got {(tw, th)}"
+
+    return longform_imgs[:4], len(body)
 
 
 def main():
     ap = argparse.ArgumentParser(description="Lint posts, render wechat.html, and build contact sheet")
     ap.add_argument("folders", nargs="+", help="Post folder paths")
-    ap.add_argument("--sheet-out", default=None, help="Optional output path for visual contact sheet JPG")
+    ap.add_argument("--sheet-out", default=None, help="Optional output path for longform visual contact sheet JPG")
+    ap.add_argument("--tietu-sheet-out", default=None, help="Optional output path for 3:4 tietu visual contact sheet JPG")
+    ap.add_argument("--legacy", action="store_true", help="Allow legacy >25-char titles and shared landscape tietu images")
     args = ap.parse_args()
 
     rows_spec = []
+    tietu_rows = []
     for f_str in args.folders:
         folder = Path(f_str).resolve()
-        fnames, body_len = process_folder(folder)
+        fnames, body_len = process_folder(folder, legacy=args.legacy)
         rows_spec.append((folder.name, folder, fnames))
-        print(f"[PASS] {folder.name}: len={body_len}, imgs={fnames}")
+        tm = json.loads((folder / "tietu_meta.json").read_text("utf-8"))
+        tietu_rows.append((folder.name, folder, tm.get("images", [])[:4]))
+        print(f"[PASS] {folder.name}: len={body_len}, long_imgs={fnames}, tietu_imgs={tm.get('images', [])}")
+
+    font = None
+    for fp in ["/System/Library/Fonts/PingFang.ttc", "/System/Library/Fonts/STHeiti Light.ttc"]:
+        if Path(fp).exists():
+            font = ImageFont.truetype(fp, 17)
+            break
 
     if args.sheet_out and rows_spec:
-        font = None
-        for fp in ["/System/Library/Fonts/PingFang.ttc", "/System/Library/Fonts/STHeiti Light.ttc"]:
-            if Path(fp).exists():
-                font = ImageFont.truetype(fp, 17)
-                break
         cw, ch = 560, 360
         sheet = Image.new("RGB", (cw * 4, (ch + 44) * len(rows_spec)), (255, 255, 255))
         draw = ImageDraw.Draw(sheet)
@@ -128,6 +152,23 @@ def main():
         out_p.parent.mkdir(parents=True, exist_ok=True)
         sheet.save(out_p, "JPEG", quality=91)
         print(f"[SHEET] {out_p}")
+
+    if args.tietu_sheet_out and tietu_rows:
+        cw, ch = 420, 560
+        sheet = Image.new("RGB", (cw * 4, (ch + 44) * len(tietu_rows)), (255, 255, 255))
+        draw = ImageDraw.Draw(sheet)
+        for r_idx, (label, folder, fnames) in enumerate(tietu_rows):
+            for c_idx, fn in enumerate(fnames[:4]):
+                im = Image.open(folder / fn).convert("RGB")
+                im.thumbnail((cw - 24, ch - 16), Image.LANCZOS)
+                x0 = c_idx * cw + 12
+                y0 = r_idx * (ch + 44) + 36
+                sheet.paste(im, (x0, y0))
+                draw.text((x0, r_idx * (ch + 44) + 8), f"{label[-9:]}: {fn}", fill=(20, 20, 20), font=font)
+        out_tp = Path(args.tietu_sheet_out).resolve()
+        out_tp.parent.mkdir(parents=True, exist_ok=True)
+        sheet.save(out_tp, "JPEG", quality=91)
+        print(f"[TIETU_SHEET] {out_tp}")
 
 
 if __name__ == "__main__":

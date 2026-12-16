@@ -1,83 +1,73 @@
 ---
 name: wechat-mp-autopilot
-description: 微信公众号（服务号/订阅号）端到端日常运营流水线：检查环境与后台登录态、复盘昨日阅读/粉丝/广告分成/助推转化、实时采编热点并校验事实日历、生成去模板化深度长文与双空行分段小绿书贴图、搜集无水印原生实拍图触发公域三图大卡、自动上传草稿箱、分两轮弹出发表与错峰定时二维码并挂载内容链接、晚高峰自动筛选潜力稿投内容助推券。用于用户要求分析公众号昨天数据并完成今天推文、上传草稿、发表推文/贴图或安排助推时；不用于无需对接公众号后台的单篇纯文案代写或纯标题头脑风暴。
+description: 微信公众号（服务号/订阅号）端到端日常运营流水线：检查环境与后台登录态、复盘昨日阅读/粉丝/广告分成/助推转化、按7.0常青高转发标准采编写作（长文标题<=25字防截断+1500字财经解剖）、长文横版实拍与贴图独立3:4竖版吸睛大字卡双物种分家、电脑全自动上传今日长文草稿与挂载好昨日原文链接的T+1贴图草稿（支持手机5G国内纯净IP一键错峰发表或网页端错峰弹码）、晚高峰自动筛选潜力稿投内容助推券。用于用户要求分析公众号数据并完成今天推文、上传草稿、发表推文/贴图或安排助推时。
 ---
 
-# WeChat MP Autopilot（微信公众号全链路运营流水线）
+# WeChat MP Autopilot（微信公众号 7.0 双物种正向飞轮流水线）
 
-将任意电脑快速变成一套具备「数据复盘 -> 实时取证写作 -> 6.0 原生实拍审图 -> 草稿箱上传 -> 长文+错峰贴图双轮扫码发表 -> 晚高峰自动助推」能力的微信公众号日更工作站。
+将任意电脑变成具备「全量漏斗复盘 -> 常青高转发财经写作 -> 长文连贯横图 + 贴图独立 `3:4` 吸睛竖卡双轨制 -> 草稿箱全自动装填（今日长文 + 昨日挂链贴图）-> 手机 5G 国内纯净 IP 错峰发表 -> 晚高峰自动助推」能力的日更工作站。
 
-## 前置依赖与新电脑首次引导
+## 前置依赖与首次引导
 
-> 注：下文 `<SKILL_DIR>` 指当前 `SKILL.md` 所在的技能目录（如 `~/.codex/skills/wechat-mp-autopilot`、`~/.agents/skills/wechat-mp-autopilot`、`~/.claude/skills/wechat-mp-autopilot` 或工作区 `skills/wechat-mp-autopilot`）。
+> 注：下文 `<SKILL_DIR>` 指当前 `SKILL.md` 所在的技能目录。
 
 1. 在目标工作区运行环境自检与目录初始化：
    ```bash
    python3 <SKILL_DIR>/scripts/bootstrap_env.py --workspace <WORKSPACE_DIR>
    ```
-   - 自动创建 `content/posts/`、`docs/assets/` 及账号配置文件 `mp-config.json`（含 `account_name`、`author`、`daily_count`、`tietu_slots`、`boost_time`）。
-   - 若提示缺少 `Pillow` 或 `bsk`（`browser-skill` CLI 与 Chrome 扩展），先完成安装并确认 `bsk browsers --json` 返回已连接的 Chrome 实例。
 
-## 标准五步日常运营工作流
+## 标准五步日常运营工作流（7.0 双日滚动飞轮版）
 
-### 第 1 步：登录态检测与昨日数据复盘
+### 第 1 步：登录态检测与全盘漏斗复盘
 1. 运行数据抓取脚本：
    ```bash
    python3 <SKILL_DIR>/scripts/mp_analytics.py --workspace <WORKSPACE_DIR> --out-json /tmp/mp_analytics_latest.json
    ```
-   - 若返回退出码 `2`（未登录或登录超时），脚本已自动导出登录二维码至 `docs/assets/qr-mp-login.png` 并保持会话开启，直接在回复中用 Markdown 图片语法展示该绝对路径二维码请用户扫码，扫完重跑即可。
-2. 基于 `/tmp/mp_analytics_latest.json` 生成当日复盘文档（存入 `docs/`），重点汇报：昨日独立阅读人数与公域推荐占比、总粉丝与净增来源、流量主广告结算收入、单篇表现及助推券点击率/自然撬动比、专业读者留言拟回复建议（需先经用户确认再发）。
+   - 若返回退出码 `2`（未登录），直接用 Markdown 图片语法展示 `docs/assets/qr-mp-login.png` 请用户扫码，扫完重跑。
+2. 生成当日复盘文档（存入 `docs/`），重点汇报：昨日独立阅读 UV 与公域推荐占比、私域群转发（聊天会话）撬动表现、流量主累计与单日结算收入、单篇完读率及助推转化。
 
-### 第 2 步：热点取证、去模板化写作与 6.0 原生实拍配图
-动笔与搜图前，**必须先读取** [`references/writing-and-visual-sop.md`](references/writing-and-visual-sop.md) 并严格执行以下硬约束：
-1. **实时取证与非持牌风控**：抓取当日权威热榜（百度热搜、第一财经、新浪财经/科技、IT之家等）并回溯一手原文核实每个数字与日期星期；**严禁使用任何股票/期货看盘软件截图（K线/分时/盘口）或写荐股收息股评**，避免非持牌财经风控静默限流。
-2. **去列点深度算账**：围绕普通读者的买车残值、换机国补、医保钱袋、防骗设置或职场手艺算透利益账；**严禁出现「第一、第二、第三 / 三条建议 / 第一个误区」等列点说教套路**，每篇随题材自然生长叙事结构。
-3. **三图大卡实拍审图**：每篇准备 `1` 张独立横版封面 `cover_v3.jpg`（`2.35:1`）+ 正文 `3` 张互不重复的无水印实拍横图（`16:10`），确保段落实体与下方配图 100% 咬合且无旧型号穿帮。
-4. **质检、渲染与总览图目视审查**：
+### 第 2 步：常青高转发选题、去截断写作与「长文/贴图双物种视觉分家」
+动笔与作图前，**必须先读取** [`references/writing-and-visual-sop.md`](references/writing-and-visual-sop.md) 并严格执行以下硬红线：
+1. **常青高转发与受众锚定**：紧扣 `30～60 岁家庭顶梁柱` 核心受众与「群转发社交货币」检验；**标题严禁出现 `今早/昨晚/刚刚` 等 24 小时过期时间戳**，确保 30 天长尾可推；严禁证券 K 线截图与荐股。
+2. **长文防截断标题 + 1,500 字高完读财经解剖**：
+   - **长文标题硬锁 `16～24 字`（`<=25` 字硬门槛）**，避免手机卡片第 23 字被 `...` 截断吞掉反转；
+   - 正文控制在 **`1,450～1,650 字`**，按「反差切口 -> 掀桌算底层利益账 -> 家庭实操标尺 -> 评论区站队真问题」自然推进，严禁「第一、第二、第三」列点模板。
+3. **长文与贴图配图彻底分家（双物种独立标准）**：
+   - **长文配图（追求叙事连贯性）**：`1` 张单主体高辨识度横版封面 `cover_v3.jpg`（`2.35:1`，严禁左右拼图或裁字）+ 正文 `3` 张无字无水印原生实拍横图（`16:10`，与紧邻上文 100% 咬合）；
+   - **贴图配图（追求瀑布流吸睛度与滑图导流）**：单独准备 **`4` 张独立 `3:4` 竖版高清图（`1080×1440`，`tietu_1.jpg`～`tietu_4.jpg`，严禁复用长文横图）**，采用「竖构图高冲击实拍底图 + 醒目杂志大字卡」四步连环设计（图1封面镇场 -> 图2核心数字 -> 图3内幕拆解 -> 图4留悬念引导点左下角原文链接），贴图正文精简至 `80～120 字`。
+4. **双重质检与双总览图目视审查**：
    ```bash
    python3 <SKILL_DIR>/scripts/lint_and_render.py \
      <WORKSPACE_DIR>/content/posts/202X-XX-XX-issue-* \
-     --sheet-out <WORKSPACE_DIR>/docs/assets/visual-contact-sheet.jpg
+     --sheet-out <WORKSPACE_DIR>/docs/assets/visual-longform-today.jpg \
+     --tietu-sheet-out <WORKSPACE_DIR>/docs/assets/visual-tietu-today.jpg
    ```
-   必须调用 `view_image` 目视检查生成的 `visual-contact-sheet.jpg`，确认四角无残留媒体水印或裁剪截断。
+   必须调用 `view_image` 逐张审查长文横图总览与贴图 `3:4` 竖图总览，确认零水印、零截字、零二维码。
 
-### 第 3 步：自动上传草稿箱与发布前确认
-1. 将通过质检的稿件批量上传至公众号素材库并创建原创长文草稿：
+### 第 3 步：全自动双草稿箱装填（今日 4 篇长文 ＋ 昨日 4 篇挂链贴图）
+1. 上传今日 4 篇原创长文至「草稿箱 -> 文章」：
    ```bash
    python3 <SKILL_DIR>/scripts/mp_upload_drafts.py \
      --workspace <WORKSPACE_DIR> \
      --screenshot-out <WORKSPACE_DIR>/docs/assets/drafts-today.png \
-     <WORKSPACE_DIR>/content/posts/202X-XX-XX-issue-*
+     <WORKSPACE_DIR>/content/posts/202X-XX-TODAY-issue-*
    ```
-2. 向用户汇报昨日复盘摘要、今日选题看点，并附上草稿箱截图与 `4×4` 配图总览图，等待用户回复「发吧」后再进入发表环节。
-
-### 第 4 步：两轮扫码发表（长文入池 + 分段贴图挂载内容链接错峰定时）
-详细后台 DOM 细节参见 [`references/mp-dom-and-boost-playbook.md`](references/mp-dom-and-boost-playbook.md)。
-1. **弹出长文发表二维码**（默认关闭群发通知直接进入公域推荐池）：
+2. 将**前一日（T-1）已发表长文**对应的 4 篇独立 `3:4` 竖版贴图自动填好分段、`#话题` 并挂载昨日原文「内容链接」，存入「草稿箱 -> 贴图」（不弹网页发表码）：
    ```bash
-   python3 <SKILL_DIR>/scripts/mp_publish.py pop-longform \
+   python3 <SKILL_DIR>/scripts/mp_publish.py stage-tietu \
      --workspace <WORKSPACE_DIR> \
-     <WORKSPACE_DIR>/content/posts/202X-XX-XX-issue-*
-   ```
-   展示生成的长文二维码供用户扫码。
-2. **用户回复「已扫」后，自动核验长文并弹出错峰贴图二维码**（强制双 `<br><br>` 分段留白 + 4 个 `#话题` 蓝字 + 底部挂载对应长文「内容链接」）：
-   ```bash
-   python3 <SKILL_DIR>/scripts/mp_publish.py stage-tietu --workspace <WORKSPACE_DIR>
-   ```
-   若用户反馈二维码过期，运行 `mp_publish.py refresh-tietu --workspace <WORKSPACE_DIR>` 秒级刷新。
-3. **贴图扫完后截图验收并关闭后台浏览器会话**：
-   ```bash
-   python3 <SKILL_DIR>/scripts/mp_publish.py verify-home \
-     --workspace <WORKSPACE_DIR> \
-     --screenshot-out <WORKSPACE_DIR>/docs/assets/published-today.png
+     --draft-only \
+     <WORKSPACE_DIR>/content/posts/202X-XX-YESTERDAY-issue-*
    ```
 
-### 第 5 步：晚高峰内容助推券自动投流（按需或定时）
-- 仅对自然跑进 `150～600 阅读` 黄金晋级区的**原创长文**投放 `300 曝光` 助推券，不推贴图，也不给已破万的老爆款浪费额度。
-- 立即执行或注册当日晚高峰（如 `17:30`）系统定时任务：
-  ```bash
-  # 先做干跑预览入选名单
-  python3 <SKILL_DIR>/scripts/mp_auto_boost.py --workspace <WORKSPACE_DIR> --count 3 --dry-run
-  # 注册今日 17:30 自动分析并助推任务
-  python3 <SKILL_DIR>/scripts/mp_auto_boost.py --workspace <WORKSPACE_DIR> --count 3 --schedule 17:30
-  ```
+### 第 4 步：国内纯净 IP 错峰发表（优先手机 5G 从草稿箱发，或网页端弹码）
+- **默认推荐模式（`publish_mode: "mobile_5g_from_drafts"`，完全不动电脑 VPN/企业网）**：
+  向用户汇报复盘摘要、展示草稿箱与双视觉总览图，附上错峰排期清单供用户用手机 **国内 5G 流量** 在《订阅号助手》App 内 1 分钟完成错峰定时：
+  - **今日 4 篇长文（免群发通知）**：`立即发表` / `12:30` / `17:30` / `20:45`
+  - **昨日 4 篇引流贴图（已挂好原文链接）**：`11:30` / `15:00` / `19:15` / `21:45`
+- **备选纯国内网络网页弹码模式**：当电脑本身处于纯正国内宽带环境且用户要求网页扫码时，运行 `mp_publish.py pop-longform` 与 `stage-tietu`。
+
+### 第 5 步：晚高峰内容助推券自动投流
+```bash
+python3 <SKILL_DIR>/scripts/mp_auto_boost.py --workspace <WORKSPACE_DIR> --count 3 --schedule 17:30
+```
