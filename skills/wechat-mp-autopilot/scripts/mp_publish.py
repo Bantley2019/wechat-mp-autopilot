@@ -117,18 +117,17 @@ def pop_qr_on_current_tab(bh: BskHelper, slot: str, is_tietu: bool):
     if not is_tietu:
         bh.eval_sync("""(() => {
           const pd = Array.from(document.querySelectorAll('.weui-desktop-dialog__wrp')).find(d => getComputedStyle(d).display !== 'none' && d.innerText.includes('定时发表'));
-          for (const sw of Array.from(pd?.querySelectorAll('.weui-desktop-switch') || [])) {
-            if (sw.querySelector('input')?.checked) sw.click();
-          }
+          const sw0 = pd?.querySelectorAll('.weui-desktop-switch')?.[0];
+          if (pd?.innerText.includes('群发通知') && sw0?.querySelector('input')?.checked) sw0.click();
         })()""")
-        time.sleep(0.25)
-        bh.eval_sync("Array.from(document.querySelectorAll('.weui-desktop-dialog__wrp')).find(d => getComputedStyle(d).display !== 'none' && d.innerText.includes('定时发表'))?.querySelector('.weui-desktop-btn_primary')?.click()")
-        chosen_time = "立即发表"
-    elif slot in ("立即发表", "", None):
+        time.sleep(0.55)
+
+    if slot in ("立即发表", "", None):
         bh.eval_sync("""(() => {
           const pd = Array.from(document.querySelectorAll('.weui-desktop-dialog__wrp')).find(d => getComputedStyle(d).display !== 'none' && d.innerText.includes('定时发表'));
-          const sw = pd?.querySelector('.weui-desktop-switch');
-          if (sw?.querySelector('input')?.checked) sw.click();
+          const sws = Array.from(pd?.querySelectorAll('.weui-desktop-switch') || []);
+          const timerSw = sws[sws.length - 1];
+          if (timerSw?.querySelector('input')?.checked) timerSw.click();
           pd?.querySelector('.weui-desktop-btn_primary')?.click();
         })()""")
         chosen_time = "立即发表"
@@ -136,18 +135,24 @@ def pop_qr_on_current_tab(bh: BskHelper, slot: str, is_tietu: bool):
         hh, mm = slot.split(":")
         bh.eval_sync("""(() => {
           const pd = Array.from(document.querySelectorAll('.weui-desktop-dialog__wrp')).find(d => getComputedStyle(d).display !== 'none' && d.innerText.includes('定时发表'));
-          const sw = pd?.querySelector('.weui-desktop-switch');
-          if (sw && !sw.querySelector('input')?.checked) sw.click();
+          const sws = Array.from(pd?.querySelectorAll('.weui-desktop-switch') || []);
+          const timerSw = sws[sws.length - 1];
+          if (timerSw && !timerSw.querySelector('input')?.checked) timerSw.click();
         })()""")
-        time.sleep(0.45)
-        bh.eval_sync("Array.from(document.querySelectorAll('.weui-desktop-dialog__wrp')).find(d => getComputedStyle(d).display !== 'none' && d.innerText.includes('定时发表'))?.querySelector('input[placeholder*=\"时间\"], .weui-desktop-form__input')?.click()")
-        time.sleep(0.3)
+        time.sleep(0.5)
+        bh.eval_sync("""(() => {
+          const pd = Array.from(document.querySelectorAll('.weui-desktop-dialog__wrp')).find(d => getComputedStyle(d).display !== 'none' && d.innerText.includes('定时发表'));
+          const inp = Array.from(pd?.querySelectorAll('input[placeholder*="时间"], .weui-desktop-form__input') || []).find(i => (i.placeholder||'').includes('时间') || /\\d+:\\d+/.test(i.value||''));
+          inp?.click();
+        })()""")
+        time.sleep(0.35)
         bh.eval_sync(f"Array.from(document.querySelectorAll('.weui-desktop-picker__time__hour li')).find(li => li.textContent.trim() === '{hh}')?.click()")
         time.sleep(0.25)
         chosen_time = bh.eval_sync(f"""(() => {{
           Array.from(document.querySelectorAll('.weui-desktop-picker__time__minute li')).find(li => li.textContent.trim() === '{mm}')?.click();
           const pd = Array.from(document.querySelectorAll('.weui-desktop-dialog__wrp')).find(d => getComputedStyle(d).display !== 'none' && d.innerText.includes('定时发表'));
-          const v = pd?.querySelector('input[placeholder*="时间"], .weui-desktop-form__input')?.value || '{slot}';
+          const inp = Array.from(pd?.querySelectorAll('input[placeholder*="时间"], .weui-desktop-form__input') || []).find(i => (i.placeholder||'').includes('时间') || /\\d+:\\d+/.test(i.value||''));
+          const v = inp?.value || '{slot}';
           pd?.querySelector('.weui-desktop-btn_primary')?.click();
           return v;
         }})()""")
@@ -201,33 +206,64 @@ def cmd_pop_longform(args):
         assert hit, f"Draft not found in MP for: {title}"
         u = f"https://mp.weixin.qq.com/cgi-bin/appmsg?t=media/appmsg_edit&action=edit&type=77&appmsgid={hit['app_id']}&isMul=1&replaceScene=0&isSend=0&isFreePublish=0&token={token}&lang=zh_CN"
         tid, _ = bh.open_tab(u, 0.9)
-        drafts.append({"folder": str(folder), "name": folder.name, "title": title, "app_id": hit["app_id"]})
+        lf_slot = json.loads((folder / "tietu_meta.json").read_text("utf-8")).get("longform_slot", "立即发表") if (folder / "tietu_meta.json").exists() else "立即发表"
+        drafts.append({"folder": str(folder), "name": folder.name, "title": title, "app_id": hit["app_id"], "longform_slot": lf_slot})
         tab_ids.append(tid)
 
     time.sleep(3.8)
     for d, tid in zip(drafts, tab_ids):
         bh.run(["tab", "select", tid, "--session", sid])
         time.sleep(0.4)
-        _, qr_obj = pop_qr_on_current_tab(bh, "立即发表", is_tietu=False)
+        chosen_t, qr_obj = pop_qr_on_current_tab(bh, d.get("longform_slot", "立即发表"), is_tietu=False)
         out_p = assets_dir / f"qr-{d['name']}-longform.png"
         save_qr_png(qr_obj["qr"], out_p)
         d["longform_qr"] = str(out_p)
-        print(f"[LONG_QR] {d['name']} -> {out_p}", flush=True)
+        print(f"[LONG_QR] {d['name']} ({chosen_t}) -> {out_p}", flush=True)
 
     state_path.write_text(json.dumps({"sid": sid, "token": token, "long_tabs": tab_ids, "drafts": drafts}, ensure_ascii=False, indent=2), "utf-8")
+
+
+def cmd_refresh_longform(args):
+    ws = Path(args.workspace).resolve()
+    assets_dir = ws / "docs" / "assets"
+    state_path = ws / ".mp_pub_state.json"
+    st_data = json.loads(state_path.read_text("utf-8"))
+    bh = BskHelper(st_data["sid"])
+    for d, tid in zip(st_data["drafts"], st_data["long_tabs"]):
+        bh.run(["tab", "select", tid, "--session", bh.sid])
+        time.sleep(0.3)
+        chosen_t, qr_obj = pop_qr_on_current_tab(bh, d.get("longform_slot", "立即发表"), is_tietu=False)
+        out_p = assets_dir / f"qr-{d['name']}-longform.png"
+        save_qr_png(qr_obj["qr"], out_p)
+        print(f"[REFRESHED_LONG_QR] {d['name']} ({chosen_t}) -> {out_p}", flush=True)
 
 
 def cmd_stage_tietu(args):
     ws = Path(args.workspace).resolve()
     assets_dir = ws / "docs" / "assets"
     state_path = ws / ".mp_pub_state.json"
-    st_data = json.loads(state_path.read_text("utf-8"))
-    bh = BskHelper(st_data["sid"])
-    token = st_data["token"]
-
-    for tid in st_data.get("long_tabs", []):
-        bh.run(["tab", "select", tid, "--session", bh.sid])
-        time.sleep(0.7)
+    if getattr(args, "folders", None):
+        bh = BskHelper()
+        sid = bh.start_fresh()
+        tid0, _ = bh.open_tab("https://mp.weixin.qq.com/", 2.8)
+        m = re.search(r"token=(\d+)", str(bh.eval_sync("location.href")))
+        assert m, "WeChat MP login expired"
+        token = m.group(1)
+        bh.run(["tab", "close", tid0, "--session", sid])
+        drafts = []
+        for f_str in args.folders:
+            folder = Path(f_str).resolve()
+            md = (folder / "article.md").read_text("utf-8")
+            title = re.search(r'^title:\s*"(.+?)"', md, re.M).group(1)
+            drafts.append({"folder": str(folder), "name": folder.name, "title": title})
+        st_data = {"sid": sid, "token": token, "long_tabs": [], "drafts": drafts}
+    else:
+        st_data = json.loads(state_path.read_text("utf-8"))
+        bh = BskHelper(st_data["sid"])
+        token = st_data["token"]
+        for tid in st_data.get("long_tabs", []):
+            bh.run(["tab", "select", tid, "--session", bh.sid])
+            time.sleep(0.7)
 
     tid_pub, _ = bh.open_tab(f"https://mp.weixin.qq.com/cgi-bin/appmsgpublish?sub=list&begin=0&count=15&token={token}&lang=zh_CN", 2.6)
     pub_links = bh.eval_sync("""Array.from(document.querySelectorAll('a[href*="mp.weixin.qq.com/s"]')).map(a => ({title: a.innerText.replace(/\\s+/g,' ').trim(), href: a.href})).filter(x => x.title && x.href).slice(0, 14)""")
@@ -368,7 +404,7 @@ def cmd_verify_home(args):
     bh = BskHelper(st_data["sid"])
     token = st_data["token"]
     try:
-        for tid in st_data.get("tietu_tabs", []):
+        for tid in st_data.get("long_tabs", []) + st_data.get("tietu_tabs", []):
             bh.run(["tab", "select", tid, "--session", bh.sid])
             time.sleep(0.8)
         bh.open_tab(f"https://mp.weixin.qq.com/cgi-bin/home?t=home/index&lang=zh_CN&token={token}", 2.8)
@@ -398,8 +434,13 @@ def main():
     p1.add_argument("folders", nargs="+")
     p1.set_defaults(func=cmd_pop_longform)
 
+    p1r = sub.add_parser("refresh-longform")
+    p1r.add_argument("--workspace", default=".")
+    p1r.set_defaults(func=cmd_refresh_longform)
+
     p2 = sub.add_parser("stage-tietu")
     p2.add_argument("--workspace", default=".")
+    p2.add_argument("folders", nargs="*")
     p2.set_defaults(func=cmd_stage_tietu)
 
     p3 = sub.add_parser("refresh-tietu")
