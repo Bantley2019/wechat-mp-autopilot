@@ -117,47 +117,50 @@ def pop_qr_on_current_tab(bh: BskHelper, slot: str, is_tietu: bool):
     if not is_tietu:
         bh.eval_sync("""(() => {
           const pd = Array.from(document.querySelectorAll('.weui-desktop-dialog__wrp')).find(d => getComputedStyle(d).display !== 'none' && d.innerText.includes('定时发表'));
-          const sw0 = pd?.querySelectorAll('.weui-desktop-switch')?.[0];
-          if (pd?.innerText.includes('群发通知') && sw0?.querySelector('input')?.checked) sw0.click();
+          const sw0Inp = pd?.querySelectorAll('.weui-desktop-switch input')?.[0];
+          if (pd?.innerText.includes('群发通知') && sw0Inp?.checked) sw0Inp.click();
         })()""")
-        time.sleep(0.55)
+        time.sleep(0.6)
 
     if slot in ("立即发表", "", None):
         bh.eval_sync("""(() => {
           const pd = Array.from(document.querySelectorAll('.weui-desktop-dialog__wrp')).find(d => getComputedStyle(d).display !== 'none' && d.innerText.includes('定时发表'));
-          const sws = Array.from(pd?.querySelectorAll('.weui-desktop-switch') || []);
-          const timerSw = sws[sws.length - 1];
-          if (timerSw?.querySelector('input')?.checked) timerSw.click();
+          const inps = pd?.querySelectorAll('.weui-desktop-switch input') || [];
+          const timerInp = inps[inps.length - 1];
+          if (timerInp?.checked) timerInp.click();
           pd?.querySelector('.weui-desktop-btn_primary')?.click();
         })()""")
         chosen_time = "立即发表"
     else:
         hh, mm = slot.split(":")
+        timer_ok = bh.eval_sync("""(() => {
+          const pd = Array.from(document.querySelectorAll('.weui-desktop-dialog__wrp')).find(d => getComputedStyle(d).display !== 'none' && d.innerText.includes('定时发表'));
+          const inps = pd?.querySelectorAll('.weui-desktop-switch input') || [];
+          const timerInp = inps[inps.length - 1];
+          if (timerInp && !timerInp.checked) timerInp.click();
+          return !!timerInp?.checked;
+        })()""")
+        assert timer_ok, f"Failed to toggle 定时发表 switch ON for slot={slot}"
+        time.sleep(0.55)
         bh.eval_sync("""(() => {
           const pd = Array.from(document.querySelectorAll('.weui-desktop-dialog__wrp')).find(d => getComputedStyle(d).display !== 'none' && d.innerText.includes('定时发表'));
-          const sws = Array.from(pd?.querySelectorAll('.weui-desktop-switch') || []);
-          const timerSw = sws[sws.length - 1];
-          if (timerSw && !timerSw.querySelector('input')?.checked) timerSw.click();
+          const dts = pd?.querySelectorAll('.weui-desktop-picker__dt, input[placeholder*="时间"]') || [];
+          dts[dts.length - 1]?.click();
         })()""")
-        time.sleep(0.5)
-        bh.eval_sync("""(() => {
-          const pd = Array.from(document.querySelectorAll('.weui-desktop-dialog__wrp')).find(d => getComputedStyle(d).display !== 'none' && d.innerText.includes('定时发表'));
-          const inp = Array.from(pd?.querySelectorAll('input[placeholder*="时间"], .weui-desktop-form__input') || []).find(i => (i.placeholder||'').includes('时间') || /\\d+:\\d+/.test(i.value||''));
-          inp?.click();
-        })()""")
-        time.sleep(0.35)
-        bh.eval_sync(f"Array.from(document.querySelectorAll('.weui-desktop-picker__time__hour li')).find(li => li.textContent.trim() === '{hh}')?.click()")
-        time.sleep(0.25)
+        time.sleep(0.4)
+        bh.eval_sync(f"Array.from(document.querySelectorAll('.weui-desktop-picker__time__hour li, .weui-desktop-picker__dd ul:first-of-type li')).find(li => li.textContent.trim() === '{hh}' && !li.className.includes('disabled'))?.click()")
+        time.sleep(0.3)
+        bh.eval_sync(f"Array.from(document.querySelectorAll('.weui-desktop-picker__time__minute li, .weui-desktop-picker__dd ul:last-of-type li')).find(li => li.textContent.trim() === '{mm}' && !li.className.includes('disabled'))?.click()")
+        time.sleep(0.3)
         chosen_time = bh.eval_sync(f"""(() => {{
-          Array.from(document.querySelectorAll('.weui-desktop-picker__time__minute li')).find(li => li.textContent.trim() === '{mm}')?.click();
           const pd = Array.from(document.querySelectorAll('.weui-desktop-dialog__wrp')).find(d => getComputedStyle(d).display !== 'none' && d.innerText.includes('定时发表'));
-          const inp = Array.from(pd?.querySelectorAll('input[placeholder*="时间"], .weui-desktop-form__input') || []).find(i => (i.placeholder||'').includes('时间') || /\\d+:\\d+/.test(i.value||''));
+          const inp = Array.from(pd?.querySelectorAll('input[type="text"], .weui-desktop-form__input') || []).find(i => /\\d+:\\d+/.test(i.value||''));
           const v = inp?.value || '{slot}';
           pd?.querySelector('.weui-desktop-btn_primary')?.click();
           return v;
         }})()""")
 
-    for _ in range(25):
+    for _ in range(35):
         time.sleep(0.35)
         qr_obj = bh.eval_sync("""(() => {
           const contBtn = Array.from(document.querySelectorAll('.weui-desktop-dialog__wrp button')).find(b => b.offsetWidth > 0 && ['继续发表', '确定'].includes(b.innerText.trim()));
