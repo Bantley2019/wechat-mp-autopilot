@@ -213,13 +213,21 @@ def main():
             }})()""")
 
             res_b = eval_js(st_ed, f"""(async () => {{
+              document.querySelector('#js_cover_area, .select-cover__btn')?.scrollIntoView({{block: 'center'}});
+              await new Promise(r => setTimeout(r, 300));
               const links = Array.from(document.querySelectorAll('a, li, button, span')).filter(e => e.textContent.trim() === '从图片库选择');
               links[links.length - 1]?.click();
-              await new Promise(r => setTimeout(r, 1300));
-              Array.from(document.querySelectorAll('a, li, span')).find(e => e.offsetWidth > 0 && (e.innerText||'').startsWith('我的图片'))?.click();
-              await new Promise(r => setTimeout(r, 1200));
-
-              let item = Array.from(document.querySelectorAll('.weui-desktop-img-picker__item')).find(el => el.innerText.includes('{cov_prefix}'));
+              for (let w = 0; w < 12; w++) {{
+                await new Promise(r => setTimeout(r, 400));
+                const myImgTab = Array.from(document.querySelectorAll('a, li, span')).find(e => e.offsetWidth > 0 && (e.innerText||'').startsWith('我的图片'));
+                if (myImgTab) {{ myImgTab.click(); break; }}
+              }}
+              let item = null;
+              for (let w = 0; w < 12; w++) {{
+                await new Promise(r => setTimeout(r, 450));
+                item = Array.from(document.querySelectorAll('.weui-desktop-img-picker__item')).find(el => el.innerText.includes('{cov_prefix}'));
+                if (item) break;
+              }}
               if (!item) {{
                 const nextPg = Array.from(document.querySelectorAll('.weui-desktop-dialog__wrp a, .weui-desktop-dialog__wrp button')).find(b => b.textContent.trim() === '下一页' && b.offsetWidth > 0);
                 if (nextPg) {{
