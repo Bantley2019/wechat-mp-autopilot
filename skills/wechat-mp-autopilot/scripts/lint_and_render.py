@@ -201,8 +201,8 @@ def main():
                 cur_h = compute_dhash(folder / fn)
                 for prev_h, prev_lbl in seen_hashes:
                     dist = hamming_dist(cur_h, prev_h)
-                    assert dist > 6, (
-                        f"DUPLICATE IMAGE DETECTED: {folder.name}/{fn} visually matches {prev_lbl} (dHash dist={dist} <= 6)!"
+                    assert dist > 10, (
+                        f"DUPLICATE IMAGE DETECTED: {folder.name}/{fn} visually matches {prev_lbl} (dHash dist={dist} <= 10)!"
                     )
                 seen_hashes.append((cur_h, f"{folder.name}/{fn}"))
 
