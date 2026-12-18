@@ -21,6 +21,23 @@ BANNED_TITLE_FIN_RISK = ["追高", "跳水", "狂泻", "抄底", "牛市", "熊�
 BANNED_TIETU_TITLE = ["比特币", "加密货币", "裁员", "差评", "退款", "目标价", "买入评级"]
 
 
+
+def compute_dhash(img_path: Path, hash_size: int = 8) -> int:
+    with Image.open(img_path) as im:
+        gray = im.convert("L").resize((hash_size + 1, hash_size), Image.LANCZOS)
+        pixels = list(gray.getdata())
+    bits = 0
+    for row in range(hash_size):
+        offset = row * (hash_size + 1)
+        for col in range(hash_size):
+            bits = (bits << 1) | (1 if pixels[offset + col] > pixels[offset + col + 1] else 0)
+    return bits
+
+
+def hamming_dist(h1: int, h2: int) -> int:
+    return (h1 ^ h2).bit_count()
+
+
 def process_folder(folder: Path, legacy: bool = False):
     md_path = folder / "article.md"
     tm_path = folder / "tietu_meta.json"
@@ -129,13 +146,57 @@ def main():
 
     rows_spec = []
     tietu_rows = []
+    seen_hashes = []  # (dhash, label)
+
+    # Pre-load dHashes of the immediately preceding batch (last 8 sibling folders not in current args)
+    arg_set = {Path(x).resolve() for x in args.folders}
+    parent_dir = next(iter(arg_set)).parent
+    recent_siblings = sorted([d for d in parent_dir.iterdir() if d.is_dir() and d.resolve() not in arg_set])[-8:]
+    if not args.legacy:
+        for sib in recent_siblings:
+            cov_p = sib / "cover_v3.jpg"
+            if cov_p.exists():
+                seen_hashes.append((compute_dhash(cov_p), f"{sib.name}/cover_v3.jpg"))
+            tm_sib = sib / "tietu_meta.json"
+            if tm_sib.exists():
+                for tfn in json.loads(tm_sib.read_text("utf-8")).get("images", [])[:1]:
+                    tp = sib / tfn
+                    if tp.exists():
+                        seen_hashes.append((compute_dhash(tp), f"{sib.name}/{tfn}"))
+
     for f_str in args.folders:
         folder = Path(f_str).resolve()
         fnames, body_len = process_folder(folder, legacy=args.legacy)
-        rows_spec.append((folder.name, folder, fnames))
         tm = json.loads((folder / "tietu_meta.json").read_text("utf-8"))
-        tietu_rows.append((folder.name, folder, tm.get("images", [])[:4]))
-        print(f"[PASS] {folder.name}: len={body_len}, long_imgs={fnames}, tietu_imgs={tm.get('images', [])}")
+        tt_fnames = tm.get("images", [])[:4]
+
+        if not args.legacy:
+            # Check cover visual punch (std-dev of luminance & color saturation warning/guard)
+            with Image.open(folder / "cover_v3.jpg") as cim:
+                hsv = cim.convert("HSV")
+                sat_avg = sum(p[1] for p in hsv.getdata()) / (cim.size[0] * cim.size[1])
+                lum = list(cim.convert("L").getdata())
+                mean_l = sum(lum) / len(lum)
+                std_l = (sum((x - mean_l) ** 2 for x in lum) / len(lum)) ** 0.5
+                assert std_l >= 38.0, (
+                    f"{folder.name}/cover_v3.jpg: cover contrast too flat/grey (std_l={std_l:.1f} < 38). Pick a high-contrast iconic photo!"
+                )
+                if sat_avg < 35:
+                    print(f"[WARN] {folder.name}/cover_v3.jpg has low color saturation ({sat_avg:.1f}); prefer vivid brand/landmark colors.")
+
+            # Cross-post & cross-species perceptual dHash deduplication (cover + body + tietu)
+            for fn in fnames + tt_fnames:
+                cur_h = compute_dhash(folder / fn)
+                for prev_h, prev_lbl in seen_hashes:
+                    dist = hamming_dist(cur_h, prev_h)
+                    assert dist > 6, (
+                        f"DUPLICATE IMAGE DETECTED: {folder.name}/{fn} visually matches {prev_lbl} (dHash dist={dist} <= 6)!"
+                    )
+                seen_hashes.append((cur_h, f"{folder.name}/{fn}"))
+
+        rows_spec.append((folder.name, folder, fnames))
+        tietu_rows.append((folder.name, folder, tt_fnames))
+        print(f"[PASS] {folder.name}: len={body_len}, long_imgs={fnames}, tietu_imgs={tt_fnames}")
 
     font = None
     for fp in ["/System/Library/Fonts/PingFang.ttc", "/System/Library/Fonts/STHeiti Light.ttc"]:
