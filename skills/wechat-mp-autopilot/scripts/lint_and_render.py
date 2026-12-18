@@ -22,20 +22,32 @@ BANNED_TIETU_TITLE = ["比特币", "加密货币", "裁员", "差评", "退款",
 
 
 
-def compute_dhash(img_path: Path, hash_size: int = 8) -> int:
+def _flat(im):
+    return list(im.get_flattened_data()) if hasattr(im, "get_flattened_data") else list(im.getdata())
+
+
+def compute_dhash(img_path: Path, hash_size: int = 8) -> tuple[int, int]:
     with Image.open(img_path) as im:
-        gray = im.convert("L").resize((hash_size + 1, hash_size), Image.LANCZOS)
-        pixels = list(gray.getdata())
-    bits = 0
-    for row in range(hash_size):
-        offset = row * (hash_size + 1)
-        for col in range(hash_size):
-            bits = (bits << 1) | (1 if pixels[offset + col] > pixels[offset + col + 1] else 0)
-    return bits
+        w, h = im.size
+        gray_full = im.convert("L").resize((hash_size + 1, hash_size), Image.LANCZOS)
+        # Also hash the center square so 2.35:1 vs 3:4 crops of the same photo always match!
+        side = int(min(w, h) * 0.85)
+        cx, cy = (w - side) // 2, (h - side) // 2
+        gray_center = im.crop((cx, cy, cx + side, cy + side)).convert("L").resize((hash_size + 1, hash_size), Image.LANCZOS)
+        out = []
+        for g in (gray_full, gray_center):
+            pixels = _flat(g)
+            bits = 0
+            for row in range(hash_size):
+                offset = row * (hash_size + 1)
+                for col in range(hash_size):
+                    bits = (bits << 1) | (1 if pixels[offset + col] > pixels[offset + col + 1] else 0)
+            out.append(bits)
+    return (out[0], out[1])
 
 
-def hamming_dist(h1: int, h2: int) -> int:
-    return (h1 ^ h2).bit_count()
+def hamming_dist(h1: tuple[int, int], h2: tuple[int, int]) -> int:
+    return min((h1[0] ^ h2[0]).bit_count(), (h1[1] ^ h2[1]).bit_count())
 
 
 def process_folder(folder: Path, legacy: bool = False):
@@ -174,8 +186,8 @@ def main():
             # Check cover visual punch (std-dev of luminance & color saturation warning/guard)
             with Image.open(folder / "cover_v3.jpg") as cim:
                 hsv = cim.convert("HSV")
-                sat_avg = sum(p[1] for p in hsv.getdata()) / (cim.size[0] * cim.size[1])
-                lum = list(cim.convert("L").getdata())
+                sat_avg = sum(p[1] for p in _flat(hsv)) / (cim.size[0] * cim.size[1])
+                lum = list(_flat(cim.convert("L")))
                 mean_l = sum(lum) / len(lum)
                 std_l = (sum((x - mean_l) ** 2 for x in lum) / len(lum)) ** 0.5
                 assert std_l >= 38.0, (
