@@ -89,7 +89,7 @@ def main():
             md = (folder / "article.md").read_text("utf-8")
             body = re.sub(r"^---[\s\S]*?---\s*", "", md).strip()
             imgs = [re.match(r"^!\[\]\((.+?)\)$", b.strip()).group(1) for b in body.split("\n\n") if re.match(r"^!\[\]\((.+?)\)$", b.strip())]
-            tag = hashlib.md5(folder.name.encode("utf-8")).hexdigest()[:4]
+            tag = hashlib.md5((folder / "cover_v3.jpg").read_bytes()).hexdigest()[:4]
             cov_key = f"c{idx}_{tag}.jpg"
             upload_files.append((cov_key, folder / "cover_v3.jpg"))
             fmap = {}
@@ -269,7 +269,7 @@ def main():
             bsk(["tab", "close", tid_ed, "--session", sid])
             assert res_b.get("hasCov") and res_b.get("realImgCount") == exp_cnt, f"Draft verification failed: {res_b}"
 
-        tid_l, _ = open_tab(f"https://mp.weixin.qq.com/cgi-bin/appmsg?begin=0&count=10&type=77&action=list_card&token={token}&lang=zh_CN", 3.2)
+        tid_l, _ = open_tab(f"https://mp.weixin.qq.com/cgi-bin/appmsg?begin=0&count=10&type=77&action=list_card&token={token}&lang=zh_CN", 5.0)
         shot_out = Path(args.screenshot_out) if args.screenshot_out else (ws / "docs" / "assets" / "drafts-latest.png")
         shot_out.parent.mkdir(parents=True, exist_ok=True)
         bsk(["screenshot", "--session", sid, "--out", str(shot_out)])
