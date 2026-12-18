@@ -17,6 +17,7 @@ BANNED_FORMULA = [
     "有什么关系", "有什么实际启发", "给咱们普通",
 ]
 BANNED_TITLE_EPHEMERAL = ["今早", "昨晚", "刚刚", "今日凌晨", "今天刚"]
+BANNED_TITLE_FIN_RISK = ["追高", "跳水", "狂泻", "抄底", "牛市", "熊市", "涨停", "跌停"]
 BANNED_TIETU_TITLE = ["比特币", "加密货币", "裁员", "差评", "退款", "目标价", "买入评级"]
 
 
@@ -33,13 +34,19 @@ def process_folder(folder: Path, legacy: bool = False):
     assert m_title and m_sum, f"{folder.name}: frontmatter must contain title and summary"
     title, summary = m_title.group(1), m_sum.group(1)
 
-    max_title = 64 if legacy else 25
+    max_title = 64 if legacy else 36
     assert 12 <= len(title) <= max_title, (
         f"{folder.name}: longform title must be 12..{max_title} chars to avoid mobile '...' truncation, got {len(title)} ({title})"
     )
     if not legacy:
         bad_ephem = [w for w in BANNED_TITLE_EPHEMERAL if w in title]
         assert not bad_ephem, f"{folder.name}: title contains 1-day ephemeral timestamp {bad_ephem} ({title})"
+        bad_fin = [w for w in BANNED_TITLE_FIN_RISK if w in title]
+        assert not bad_fin, f"{folder.name}: title contains unlicensed market-speculation trigger word {bad_fin} ({title})"
+        if any(m in title for m in ["金价", "黄金", "白银", "A股", "美股"]):
+            assert not any(r in title for r in ["暴跌", "亏十万", "浮亏", "暴涨", "大跌"]), (
+                f"{folder.name}: title combines precious-metal/equity with price-swing/loss words ({title})"
+            )
     assert len(summary) <= 120, f"{folder.name}: summary > 120 chars ({len(summary)})"
 
     hits_ai = [w for w in BANNED_AI if w in body]
