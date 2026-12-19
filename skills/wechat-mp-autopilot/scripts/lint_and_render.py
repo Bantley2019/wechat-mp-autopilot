@@ -17,8 +17,9 @@ BANNED_FORMULA = [
     "有什么关系", "有什么实际启发", "给咱们普通",
 ]
 BANNED_TITLE_EPHEMERAL = ["今早", "昨晚", "刚刚", "今日凌晨", "今天刚"]
-BANNED_TITLE_FIN_RISK = ["追高", "跳水", "狂泻", "抄底", "牛市", "熊市", "涨停", "跌停"]
-BANNED_TIETU_TITLE = ["比特币", "加密货币", "裁员", "差评", "退款", "目标价", "买入评级"]
+BANNED_TITLE_FIN_RISK = ["追高", "跳水", "狂泻", "抄底", "牛市", "熊市", "涨停", "跌停", "暴赚", "稳赚", "躺赚", "翻倍"]
+BANNED_REFERRAL = ["微信搜", "搜公众号", "小程序", "云闪付", "支付宝", "下载App", "一账通", "金事通"]
+BANNED_TIETU_TITLE = ["比特币", "加密货币", "裁员", "差评", "退款", "目标价", "买入评级", "网贷", "借贷", "贷款", "免广告", "暴赚", "被罚"]
 
 
 
@@ -82,6 +83,9 @@ def process_folder(folder: Path, legacy: bool = False):
     hits_fm = [w for w in BANNED_FORMULA if w in body]
     assert not hits_ai, f"{folder.name}: BANNED_AI hit {hits_ai}"
     assert not hits_fm, f"{folder.name}: BANNED_FORMULA hit {hits_fm}"
+    if not legacy:
+        hits_ref = [w for w in BANNED_REFERRAL if w in body]
+        assert not hits_ref, f"{folder.name}: BANNED_REFERRAL external traffic-diversion word hit {hits_ref}"
 
     blocks = [b.strip() for b in body.split("\n\n") if b.strip()]
     imgs = [re.match(r"^!\[\]\((.+?)\)$", b).group(1) for b in blocks if re.match(r"^!\[\]\((.+?)\)$", b)]
