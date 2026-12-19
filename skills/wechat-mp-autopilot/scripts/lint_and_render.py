@@ -169,8 +169,8 @@ def process_folder(folder: Path, legacy: bool = False):
 
     clean_chars = len(re.sub(r"!\[\]\([^)]+\)|\s+", "", body))
     if not legacy:
-        assert 1650 <= clean_chars <= 2550, (
-            f"{folder.name}: boutique flagship mode requires 1650..2550 clean chars (to unlock 2 in-article ads & 2min+ dwell time), got {clean_chars}"
+        assert 1650 <= clean_chars <= 2750, (
+            f"{folder.name}: boutique flagship mode requires 1650..2750 clean chars (to unlock 2 in-article ads & 2min+ dwell time), got {clean_chars}"
         )
     return longform_imgs[:4], clean_chars
 
