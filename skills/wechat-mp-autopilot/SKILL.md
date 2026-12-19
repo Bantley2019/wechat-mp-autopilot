@@ -44,6 +44,12 @@ description: 微信公众号（服务号/订阅号）端到端日常运营流水
    ```
    必须调用 `view_image` 逐张审查长文横图总览与贴图 `3:4` 竖图总览，确认零水印、零截字、零二维码。
 
+### 第 2.5 步：独立毒舌读者评审团盲测（`reader_critic_bot.py`）
+上传草稿箱前，必须对每篇精品长文运行零上下文多模态盲测 Bot（模拟 43 岁实体小老板、38 岁精算财务主管、33 岁毒舌产品经理三位真实核心受众盲审封面+22字截断标题+全文），针对 `weakest_spot_and_fix` 打磨财务颗粒度与博弈纵深后再入库：
+```bash
+python3 <SKILL_DIR>/scripts/reader_critic_bot.py <WORKSPACE_DIR>/content/posts/202X-XX-XX-issue-XXX
+```
+
 ### 第 3 步：全自动双草稿箱装填（今日 4 篇长文 ＋ 昨日 4 篇挂链贴图）
 1. 上传今日 4 篇原创长文至「草稿箱 -> 文章」：
    ```bash
