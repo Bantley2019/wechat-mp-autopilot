@@ -167,7 +167,12 @@ def process_folder(folder: Path, legacy: bool = False):
                 tw, th = tim.size
                 assert th > tw, f"{folder.name}/{fn}: tietu image must be vertical 3:4 portrait (h > w), got {(tw, th)}"
 
-    return longform_imgs[:4], len(body)
+    clean_chars = len(re.sub(r"!\[\]\([^)]+\)|\s+", "", body))
+    if not legacy:
+        assert 1650 <= clean_chars <= 2350, (
+            f"{folder.name}: boutique flagship mode requires 1650..2350 clean chars (to unlock 2 in-article ads & 2min+ dwell time), got {clean_chars}"
+        )
+    return longform_imgs[:4], clean_chars
 
 
 def main():
@@ -235,7 +240,7 @@ def main():
         tietu_rows.append((folder.name, folder, tt_fnames))
         print(f"[PASS] {folder.name} [{tr_name}]: len={body_len}, long_imgs={fnames}, tietu_imgs={tt_fnames}")
 
-    if not args.legacy and len(rows_spec) >= 3:
+    if not args.legacy and len(rows_spec) >= 2:
         batch_tracks = [x[3] for x in rows_spec]
         for over_tr in ("车市养车", "数码AI", "家庭钱袋"):
             cnt = batch_tracks.count(over_tr)
@@ -243,7 +248,7 @@ def main():
                 f"TOPIC FATIGUE BLOCKED: Track '{over_tr}' appeared {cnt} times in the same batch! Max 1 per day allowed."
             )
         classic_three_cnt = sum(1 for t in batch_tracks if t in ("车市养车", "数码AI", "家庭钱袋"))
-        assert classic_three_cnt <= 2, (
+        assert classic_three_cnt <= max(1, len(rows_spec) // 2), (
             f"TOPIC FATIGUE BLOCKED: {classic_three_cnt}/{len(batch_tracks)} posts are in (车市/数码/银行)! "
             f"At least half of daily posts MUST come from fresh tracks (衣食消费实测 / 商业大佬兴衰 / 医疗教育职场 / 房产出行生活 / 司法判例防坑)!"
         )
