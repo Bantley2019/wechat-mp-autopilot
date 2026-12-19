@@ -51,6 +51,24 @@ def hamming_dist(h1: tuple[int, int], h2: tuple[int, int]) -> int:
     return min((h1[0] ^ h2[0]).bit_count(), (h1[1] ^ h2[1]).bit_count())
 
 
+
+TRACK_KEYWORDS = {
+    "车市养车": ["汽车", "买车", "车企", "尊界", "奔驰", "宝马", "奥迪", "比亚迪", "特斯拉", "新能源车", "电车", "燃油车", "4S店", "召回"],
+    "数码AI": ["手机", "iPhone", "苹果账户", "Apple", "安卓", "鸿蒙", "芯片", "显卡", "大模型", "OpenAI", "打码", "马赛克"],
+    "家庭钱袋": ["银行", "存款", "降息", "理财", "养老金", "纪念币", "纪念钞", "消费税", "个税", "社保"],
+}
+
+
+def infer_track(md_text: str, title: str) -> str:
+    m_tr = re.search(r'^track:\s*"(.+?)"', md_text, re.M)
+    if m_tr:
+        return m_tr.group(1).strip()
+    for tr, kws in TRACK_KEYWORDS.items():
+        if any(k in title for k in kws):
+            return tr
+    return "多元民生商业"
+
+
 def process_folder(folder: Path, legacy: bool = False):
     md_path = folder / "article.md"
     tm_path = folder / "tietu_meta.json"
@@ -210,9 +228,25 @@ def main():
                     )
                 seen_hashes.append((cur_h, f"{folder.name}/{fn}"))
 
-        rows_spec.append((folder.name, folder, fnames))
+        md_raw = (folder / "article.md").read_text("utf-8")
+        t_raw = re.search(r'^title:\s*"(.+?)"', md_raw, re.M).group(1)
+        tr_name = infer_track(md_raw, t_raw)
+        rows_spec.append((folder.name, folder, fnames, tr_name))
         tietu_rows.append((folder.name, folder, tt_fnames))
-        print(f"[PASS] {folder.name}: len={body_len}, long_imgs={fnames}, tietu_imgs={tt_fnames}")
+        print(f"[PASS] {folder.name} [{tr_name}]: len={body_len}, long_imgs={fnames}, tietu_imgs={tt_fnames}")
+
+    if not args.legacy and len(rows_spec) >= 3:
+        batch_tracks = [x[3] for x in rows_spec]
+        for over_tr in ("车市养车", "数码AI", "家庭钱袋"):
+            cnt = batch_tracks.count(over_tr)
+            assert cnt <= 1, (
+                f"TOPIC FATIGUE BLOCKED: Track '{over_tr}' appeared {cnt} times in the same batch! Max 1 per day allowed."
+            )
+        classic_three_cnt = sum(1 for t in batch_tracks if t in ("车市养车", "数码AI", "家庭钱袋"))
+        assert classic_three_cnt <= 2, (
+            f"TOPIC FATIGUE BLOCKED: {classic_three_cnt}/{len(batch_tracks)} posts are in (车市/数码/银行)! "
+            f"At least half of daily posts MUST come from fresh tracks (衣食消费实测 / 商业大佬兴衰 / 医疗教育职场 / 房产出行生活 / 司法判例防坑)!"
+        )
 
     font = None
     for fp in ["/System/Library/Fonts/PingFang.ttc", "/System/Library/Fonts/STHeiti Light.ttc"]:
@@ -224,7 +258,7 @@ def main():
         cw, ch = 560, 360
         sheet = Image.new("RGB", (cw * 4, (ch + 44) * len(rows_spec)), (255, 255, 255))
         draw = ImageDraw.Draw(sheet)
-        for r_idx, (label, folder, fnames) in enumerate(rows_spec):
+        for r_idx, (label, folder, fnames, *_) in enumerate(rows_spec):
             for c_idx, fn in enumerate(fnames[:4]):
                 im = Image.open(folder / fn).convert("RGB")
                 im.thumbnail((cw - 24, ch - 16), Image.LANCZOS)
